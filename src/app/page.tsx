@@ -1,103 +1,313 @@
-import Image from "next/image";
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import { supabaseClient } from "@/lib/supabase/client";
+
+type AuthMode = "login" | "register";
+
+const buildUserInitials = (firstName: string, lastName: string) => {
+  const firstInitial = firstName.trim().charAt(0) ?? "";
+  const lastInitial = lastName.trim().charAt(0) ?? "";
+
+  return `${firstInitial}${lastInitial}`.toUpperCase();
+};
 
 export default function Home() {
-  return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const router = useRouter();
+  const [mode, setMode] = useState<AuthMode>("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [businessName, setBusinessName] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
+  const dashboardCallbackUrl = process.env.NEXT_PUBLIC_DASHBOARD_CALLBACK_URL;
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError(null);
+    setMessage(null);
+
+    if (!dashboardCallbackUrl) {
+      setError("El entorno carece de NEXT_PUBLIC_DASHBOARD_CALLBACK_URL");
+      return;
+    }
+
+    const callbackUrl = dashboardCallbackUrl;
+
+    if (mode === "register") {
+      if (password !== confirmPassword) {
+        setError("Las contraseñas no coinciden");
+        return;
+      }
+
+      if (!firstName.trim() || !lastName.trim() || !businessName.trim()) {
+        setError("Completa nombre, apellidos y empresa");
+        return;
+      }
+    }
+
+    setIsLoading(true);
+
+    try {
+      if (mode === "login") {
+        const { data, error: signInError } =
+          await supabaseClient.auth.signInWithPassword({
+            email,
+            password,
+          });
+
+        if (signInError) {
+          throw signInError;
+        }
+
+        if (!data.session) {
+          setMessage("Sesión iniciada. Revisa tu correo para confirmar el acceso.");
+          return;
+        }
+
+        await redirectToDashboard(data.session.access_token, callbackUrl);
+      } else {
+        const trimmedFirstName = firstName.trim();
+        const trimmedLastName = lastName.trim();
+        const trimmedBusiness = businessName.trim();
+        const userInitials = buildUserInitials(trimmedFirstName, trimmedLastName);
+
+        const { data, error: signUpError } = await supabaseClient.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              email,
+              first_name: trimmedFirstName,
+              last_name: trimmedLastName,
+              user_initials: userInitials,
+              user_businessname: trimmedBusiness,
+              email_verified: false,
+              phone_verified: false,
+            },
+          },
+        });
+
+        if (signUpError) {
+          throw signUpError;
+        }
+
+        if (data.user && !data.session) {
+          setMessage(
+            "Cuenta creada. Revisa tu correo para confirmar antes de iniciar sesión."
+          );
+        }
+
+        if (data.session) {
+          await redirectToDashboard(data.session.access_token, callbackUrl);
+        }
+      }
+    } catch (authError) {
+      const authMessage =
+        authError instanceof Error ? authError.message : "Error desconocido";
+      setError(authMessage);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const redirectToDashboard = async (accessToken: string, callbackUrl: string) => {
+    const response = await fetch("/api/dashboard-token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ accessToken }),
+    });
+
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      const reason =
+        typeof payload.error === "string"
+          ? payload.error
+          : "No se pudo generar el token seguro";
+      throw new Error(reason);
+    }
+
+    const { token: dashboardToken, expiresIn } = await response.json();
+
+    if (!dashboardToken) {
+      throw new Error("Respuesta inválida del servidor");
+    }
+
+    const url = new URL(callbackUrl);
+    url.searchParams.set("token", dashboardToken);
+    if (typeof expiresIn === "number") {
+      url.searchParams.set("expiresIn", String(expiresIn));
+    }
+
+    router.push(url.toString());
+  };
+
+  return (
+    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-slate-900/70 backdrop-blur rounded-2xl border border-slate-800 shadow-xl p-8">
+        <header className="space-y-2 text-center">
+          <h1 className="text-3xl font-semibold">
+            {mode === "login" ? "Accede a tu cuenta" : "Crea una cuenta"}
+          </h1>
+          <p className="text-sm text-slate-400">
+            Usa tus credenciales para entrar en Ascend Solutions
+          </p>
+        </header>
+
+        <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-slate-300" htmlFor="email">
+              Correo electrónico
+            </label>
+            <input
+              id="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="nombre@empresa.com"
             />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-slate-300" htmlFor="password">
+              Contraseña
+            </label>
+            <input
+              id="password"
+              type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              required
+              minLength={6}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              placeholder="••••••••"
+            />
+          </div>
+
+          {mode === "register" ? (
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-slate-300" htmlFor="confirmPassword">
+                Confirmar contraseña
+              </label>
+              <input
+                id="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Repite la contraseña"
+              />
+            </div>
+          ) : null}
+
+          {mode === "register" ? (
+            <>
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-slate-300" htmlFor="firstName">
+                  Nombre
+                </label>
+                <input
+                  id="firstName"
+                  type="text"
+                  required
+                  value={firstName}
+                  onChange={(event) => setFirstName(event.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Víctor"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-slate-300" htmlFor="lastName">
+                  Apellidos
+                </label>
+                <input
+                  id="lastName"
+                  type="text"
+                  required
+                  value={lastName}
+                  onChange={(event) => setLastName(event.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Torres Such"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-slate-300" htmlFor="businessName">
+                  Nombre de empresa
+                </label>
+                <input
+                  id="businessName"
+                  type="text"
+                  required
+                  value={businessName}
+                  onChange={(event) => setBusinessName(event.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  placeholder="Ascend Solutions"
+                />
+              </div>
+            </>
+          ) : null}
+
+          {error ? (
+            <p className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+              {error}
+            </p>
+          ) : null}
+
+          {message ? (
+            <p className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
+              {message}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="w-full rounded-lg bg-blue-500 px-4 py-2 text-base font-semibold text-white transition hover:bg-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+            {isLoading
+              ? "Procesando..."
+              : mode === "login"
+                ? "Iniciar sesión"
+                : "Crear cuenta"}
+          </button>
+        </form>
+
+        <footer className="mt-6 text-center text-sm text-slate-400">
+          {mode === "login" ? "¿No tienes cuenta?" : "¿Ya estás registrado?"}{" "}
+          <button
+            type="button"
+            onClick={() => {
+              setMode(mode === "login" ? "register" : "login");
+              setError(null);
+              setMessage(null);
+              setFirstName("");
+              setLastName("");
+              setBusinessName("");
+              setConfirmPassword("");
+            }}
+            className="font-semibold text-blue-400 hover:text-blue-300"
+          >
+            {mode === "login" ? "Crea una ahora" : "Inicia sesión"}
+          </button>
+        </footer>
+      </div>
+    </main>
   );
 }

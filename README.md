@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Login Ascend Solutions
 
-## Getting Started
+Aplicación Next.js responsable de registrar e iniciar sesión con Supabase y entregar un token firmado al dashboard externo.
 
-First, run the development server:
+## Requisitos previos
+
+- **Node.js 18+**
+- **Cuenta de Supabase** con autenticación por email habilitada
+- **Repositorio del dashboard** con un endpoint que valide el token firmado
+
+## Configuración inicial
+
+1. Instala dependencias:
+
+   ```bash
+   npm install
+   ```
+
+2. Copia el archivo de ejemplo de variables de entorno y completa los valores reales:
+
+   ```bash
+   cp env.example .env.local
+   ```
+
+   - `NEXT_PUBLIC_SUPABASE_URL`: URL del proyecto Supabase
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: clave pública anon de Supabase
+   - `SUPABASE_SERVICE_ROLE_KEY`: clave service role (solo usada en backend)
+   - `DASHBOARD_SIGNING_SECRET`: secreto fuerte compartido con el dashboard
+   - `NEXT_PUBLIC_DASHBOARD_CALLBACK_URL`: normalmente `https://dashboard.ascendsolutions.es/auth/callback`
+
+3. Configura en Supabase la URL de redirección (`Authentication > URL Config > Redirect URLs`) con la dirección del dashboard.
+
+## Ejecutar en local
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+La aplicación estará disponible en `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Comandos útiles
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `npm run dev`: servidor de desarrollo
+- `npm run build`: generar build de producción
+- `npm run start`: servir build de producción
+- `npm run lint`: ejecutar ESLint
 
-## Learn More
+## Flujo de autenticación
 
-To learn more about Next.js, take a look at the following resources:
+- `src/app/page.tsx` muestra el formulario de login/registro y obtiene el `access_token` de Supabase.
+- `src/app/api/dashboard-token/route.ts` valida el `access_token` usando el cliente admin (`src/lib/supabase/server.ts`).
+- Se firma un JWT de corta duración con `DASHBOARD_SIGNING_SECRET` y se redirige al dashboard añadiendo el token como query string.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Integración en el dashboard externo
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+1. **Callback** (`/auth/callback`): lee el parámetro `token`, lo envía al backend del dashboard para validación y, si es válido, crea la sesión interna.
+2. **Endpoint de verificación** (ej. `/api/auth/verify`):
 
-## Deploy on Vercel
+   - Decodifica el token con `jsonwebtoken.verify(token, process.env.DASHBOARD_SIGNING_SECRET)`.
+   - Rechaza tokens expirados o con firma inválida.
+   - Usa `payload.sub` (ID del usuario Supabase) y `payload.email` para establecer la identidad.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+3. **Sesiones**: guarda un token/cookie propio del dashboard tras la verificación y limpia el query string para evitar exponer el JWT en el historial.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+4. **Seguridad adicional**:
+
+- Configura HTTPS en ambas aplicaciones.
+- Rotar periódicamente `DASHBOARD_SIGNING_SECRET` coordinando con el dashboard.
+- Opcional: limitar el token a un solo uso marcando el `jti` en una tabla compartida (no implementado aquí).
+
+## Despliegue
+
+Puedes desplegar en Vercel, Netlify u otra plataforma. Asegúrate de definir las mismas variables de entorno que en `.env.local` en tu proveedor.
