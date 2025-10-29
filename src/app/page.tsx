@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ENV, assertEnv } from "@/config";
 import { supabaseClient } from "@/lib/supabase/client";
 
 type AuthMode = "login" | "register";
@@ -12,6 +13,8 @@ const buildUserInitials = (firstName: string, lastName: string) => {
 
   return `${firstInitial}${lastInitial}`.toUpperCase();
 };
+
+assertEnv();
 
 export default function Home() {
   const router = useRouter();
@@ -26,17 +29,15 @@ export default function Home() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const dashboardCallbackUrl = process.env.NEXT_PUBLIC_DASHBOARD_CALLBACK_URL;
+  const dashboardCallbackUrl = useMemo(() => {
+    const url = new URL("/auth/callback", ENV.DASHBOARD_BASE_URL);
+    return url.toString();
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
     setMessage(null);
-
-    if (!dashboardCallbackUrl) {
-      setError("El entorno carece de NEXT_PUBLIC_DASHBOARD_CALLBACK_URL");
-      return;
-    }
 
     const callbackUrl = dashboardCallbackUrl;
 
