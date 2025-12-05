@@ -159,7 +159,7 @@ export default function Home() {
             {mode === "login" ? "Accede a tu cuenta" : "Crea una cuenta"}
           </h1>
           <p className="text-sm text-slate-400">
-            Usa tus credenciales para entrar en Ascend Solutions
+            Usa tus credenciales para entrar en Clerio
           </p>
         </header>
 
@@ -193,7 +193,7 @@ export default function Home() {
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="••••••••"
+              placeholder="Introduce la Contraseña"
             />
           </div>
 
@@ -229,7 +229,7 @@ export default function Home() {
                   value={firstName}
                   onChange={(event) => setFirstName(event.target.value)}
                   className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="Víctor"
+                  placeholder="Juan"
                 />
               </div>
 
@@ -244,7 +244,7 @@ export default function Home() {
                   value={lastName}
                   onChange={(event) => setLastName(event.target.value)}
                   className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="Torres Such"
+                  placeholder="Martín González"
                 />
               </div>
 
@@ -259,7 +259,7 @@ export default function Home() {
                   value={businessName}
                   onChange={(event) => setBusinessName(event.target.value)}
                   className="w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-base text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="Ascend Solutions"
+                  placeholder="Empresa SL"
                 />
               </div>
             </>
