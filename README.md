@@ -22,8 +22,8 @@ Aplicación Next.js responsable de registrar e iniciar sesión con Supabase y en
    cp env.example .env.local
    ```
 
-   - `NEXT_PUBLIC_APP_BASE_URL`: URL base del login (ej. `http://localhost:3000` en local, `https://app.ascendsolutions.es` en producción)
-   - `NEXT_PUBLIC_DASHBOARD_BASE_URL`: URL base del dashboard (ej. `http://localhost:3001` en local, `https://dashboard.ascendsolutions.es` en producción)
+   - `NEXT_PUBLIC_APP_BASE_URL`: URL base del login (ej. `http://localhost:3000` en local, `https://app.clerio.es` en producción)
+   - `NEXT_PUBLIC_DASHBOARD_BASE_URL`: URL base del dashboard (ej. `http://localhost:3001` en local, `https://dashboard.clerio.es` en producción)
    - `NEXT_PUBLIC_SUPABASE_URL`: URL del proyecto Supabase
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: clave pública anon de Supabase
    - `SUPABASE_SERVICE_ROLE_KEY`: clave service role (solo usada en backend)
@@ -45,8 +45,8 @@ La aplicación estará disponible en `http://localhost:3000` y, tras iniciar ses
   - `NEXT_PUBLIC_APP_BASE_URL=http://localhost:3000`
   - `NEXT_PUBLIC_DASHBOARD_BASE_URL=http://localhost:3001`
 - **Producción**:
-  - `NEXT_PUBLIC_APP_BASE_URL=https://app.ascendsolutions.es`
-  - `NEXT_PUBLIC_DASHBOARD_BASE_URL=https://dashboard.ascendsolutions.es`
+  - `NEXT_PUBLIC_APP_BASE_URL=https://app.clerio.es`
+  - `NEXT_PUBLIC_DASHBOARD_BASE_URL=https://dashboard.clerio.es`
 
 Configura las mismas variables en Vercel (Project Settings → Environment Variables) usando `Production` y opcionalmente `Preview`.
 
