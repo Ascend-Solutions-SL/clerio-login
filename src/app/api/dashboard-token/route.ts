@@ -37,15 +37,26 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const authUsersSchema = process.env.SUPABASE_AUTH_USERS_SCHEMA ?? "public";
+  const authUsersUserIdColumn =
+    process.env.SUPABASE_AUTH_USERS_USER_ID_COLUMN ?? "user_id";
+
   const { data: onboardingRow, error: onboardingError } = await supabaseAdmin
+    .schema(authUsersSchema)
     .from("auth_users")
     .select("is_onboarded")
-    .eq("id", user.id)
+    .eq(authUsersUserIdColumn, user.id)
     .maybeSingle();
 
   if (onboardingError) {
+    const isDev = process.env.NODE_ENV !== "production";
     return NextResponse.json(
-      { error: "No se pudo comprobar el estado de onboarding" },
+      {
+        error: "No se pudo comprobar el estado de onboarding",
+        detail: isDev ? onboardingError.message : undefined,
+        schema: isDev ? authUsersSchema : undefined,
+        userIdColumn: isDev ? authUsersUserIdColumn : undefined,
+      },
       { status: 500 }
     );
   }

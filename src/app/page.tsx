@@ -145,7 +145,9 @@ export default function Home() {
     };
 
     if (isOnboarded !== true) {
-      window.location.assign(ENV.ONBOARDING_BASE_URL);
+      const onboardingUrl = new URL(ENV.ONBOARDING_BASE_URL);
+      onboardingUrl.searchParams.set("access_token", accessToken);
+      window.location.assign(onboardingUrl.toString());
       return;
     }
 
