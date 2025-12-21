@@ -37,6 +37,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const { data: onboardingRow, error: onboardingError } = await supabaseAdmin
+    .from("auth_users")
+    .select("is_onboarded")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  if (onboardingError) {
+    return NextResponse.json(
+      { error: "No se pudo comprobar el estado de onboarding" },
+      { status: 500 }
+    );
+  }
+
+  const isOnboarded = onboardingRow?.is_onboarded === true;
+
   const payload = {
     sub: user.id,
     email: user.email,
@@ -48,5 +63,9 @@ export async function POST(request: NextRequest) {
     expiresIn: DASHBOARD_TOKEN_TTL_SECONDS,
   });
 
-  return NextResponse.json({ token, expiresIn: DASHBOARD_TOKEN_TTL_SECONDS });
+  return NextResponse.json({
+    token,
+    expiresIn: DASHBOARD_TOKEN_TTL_SECONDS,
+    isOnboarded,
+  });
 }
